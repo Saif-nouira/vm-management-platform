@@ -1,0 +1,15 @@
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+
+# Runtime data
+data/
+node_modules/
+*.log
+
+# VMware files and images never belong in Git
+*.vmx
+*.vmdk
+*.iso
+*.nvram

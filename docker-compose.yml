@@ -1,0 +1,38 @@
+name: vm-platform
+
+services:
+  backend:
+    build:
+      context: .
+      target: backend
+    image: vm-platform-backend
+    environment:
+      VM_PROVIDER: ${VM_PROVIDER:-mock}
+      # The VMware agent runs on the Windows host, outside Docker.
+      AGENT_URL: http://host.docker.internal:${AGENT_PORT:-9797}
+      AGENT_TOKEN: ${AGENT_TOKEN:-}
+      MOCK_DATA_FILE: /data/mock-vms.json
+      MAX_CPU: ${MAX_CPU:-8}
+      MAX_MEMORY_MB: ${MAX_MEMORY_MB:-16384}
+      MAX_DISK_GB: ${MAX_DISK_GB:-200}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - mock-data:/data
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      target: frontend
+    image: vm-platform-frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      # Only this computer can open the platform.
+      - "127.0.0.1:${WEB_PORT:-8090}:8080"
+    restart: unless-stopped
+
+volumes:
+  mock-data:

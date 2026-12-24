@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VM Management Platform</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Virtual machines</h1>
+      <p id="summary" class="summary">Loading…</p>
+    </div>
+    <button id="new-vm" class="btn primary" type="button">Create VM</button>
+  </header>
+
+  <main>
+    <p id="notice" class="notice" hidden></p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="num">CPU</th>
+            <th scope="col" class="num">Memory</th>
+            <th scope="col" class="num">Disk</th>
+            <th scope="col">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p id="empty" class="empty" hidden>No virtual machines yet. Select “Create VM” to add your first Ubuntu 22.04 machine.</p>
+  </main>
+
+  <dialog id="vm-dialog" aria-labelledby="vm-title">
+    <form id="vm-form" novalidate>
+      <h2 id="vm-title">Create VM</h2>
+      <p id="vm-info" class="info" hidden></p>
+      <p id="vm-error" class="form-error" role="alert" hidden></p>
+
+      <div class="field" id="name-field">
+        <label for="f-name">Name</label>
+        <input id="f-name" name="name" autocomplete="off" spellcheck="false" maxlength="40" aria-describedby="h-name e-name">
+        <p class="hint" id="h-name">3 to 40 letters, digits or hyphens, for example web-server-1.</p>
+        <p class="error" id="e-name"></p>
+      </div>
+
+      <div class="grid">
+        <div class="field">
+          <label for="f-cpu">CPU cores</label>
+          <input id="f-cpu" name="cpu" type="number" step="1" aria-describedby="h-cpu e-cpu">
+          <p class="hint" id="h-cpu"></p>
+          <p class="error" id="e-cpu"></p>
+        </div>
+        <div class="field">
+          <label for="f-memoryMb">Memory (GB)</label>
+          <input id="f-memoryMb" name="memoryMb" type="number" step="0.5" aria-describedby="h-memoryMb e-memoryMb">
+          <p class="hint" id="h-memoryMb"></p>
+          <p class="error" id="e-memoryMb"></p>
+        </div>
+        <div class="field">
+          <label for="f-diskGb">Disk (GB)</label>
+          <input id="f-diskGb" name="diskGb" type="number" step="1" aria-describedby="h-diskGb e-diskGb">
+          <p class="hint" id="h-diskGb"></p>
+          <p class="error" id="e-diskGb"></p>
+        </div>
+      </div>
+
+      <fieldset id="source-field">
+        <legend>Ubuntu 22.04 LTS from</legend>
+        <label class="choice"><input type="radio" name="source" value="template"> <span>Template <small>Ready to use after it starts</small></span></label>
+        <label class="choice"><input type="radio" name="source" value="iso"> <span>Installation image <small>You install Ubuntu in the VM window</small></span></label>
+        <p class="error" id="e-source"></p>
+      </fieldset>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary" id="vm-submit">Create VM</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <form id="confirm-form" novalidate>
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <div class="field" id="confirm-field">
+        <label for="f-confirm">Type <strong id="confirm-name"></strong> to confirm</label>
+        <input id="f-confirm" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn danger" id="confirm-submit"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="messages" class="messages" role="status" aria-live="polite"></div>
+  <noscript>This page needs JavaScript to manage virtual machines.</noscript>
+  <script src="app.js" defer></script>
+</body>
+</html>

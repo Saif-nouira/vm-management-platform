@@ -1,0 +1,11 @@
+{
+  "name": "vm-management-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Web platform for managing Ubuntu 22.04 virtual machines on VMware Workstation",
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "agent": "node agent/server.js",
+    "test": "node --test backend/test/*.test.js agent/test/*.test.js"
+  }
+}

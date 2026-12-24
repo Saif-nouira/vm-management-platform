@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+data
+docs
+agent
+scripts
+**/test
+**/node_modules
+*.md
