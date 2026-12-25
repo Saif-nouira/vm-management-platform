@@ -111,7 +111,8 @@ All settings are in `.env`, which Git ignores. [.env.example](.env.example) desc
 | Name | No | No. The name is also the VM's folder. |
 
 VMware cannot enlarge the disk of a linked clone or of a VM with snapshots. The platform makes a linked clone when
-you ask for the same disk size as the template, and a full clone when you ask for a larger one. After enlarging a disk,
+you ask for the same disk size as the template, which takes seconds. For a larger disk it makes a full clone. VMware then
+copies and rewrites the whole disk, which takes several minutes and needs up to twice its size in free space. After enlarging a disk,
 extend the partition inside Ubuntu to use the new space.
 
 “Shut down” and “Reboot” ask Ubuntu to stop cleanly, which needs `open-vm-tools` in the VM. “Power off” works without it.
@@ -144,7 +145,7 @@ follow [docs/demo.md](docs/demo.md), which also works in demo mode.
 | Port 8090 is not available | Set another `WEB_PORT` in `.env`. |
 | VMware Workstation was not found | Install it, or set `VMWARE_DIR`. |
 | The template is not ready | Check `TEMPLATE_VMX`, and that the template has a snapshot named `base`. |
-| VMware Tools is not running | Wait for Ubuntu to start, or run `sudo apt install open-vm-tools` in the VM. |
+| VMware Tools is not running | Wait for Ubuntu to finish starting (often under a minute), or run `sudo apt install open-vm-tools` in the VM. |
 | The VM is open in VMware Workstation | Close its tab in VMware, then try again. |
 
 ## Project structure

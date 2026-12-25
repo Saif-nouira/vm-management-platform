@@ -132,6 +132,7 @@ async function refresh() {
 }
 
 async function whileBusy(name, text, work) {
+  for (const old of document.querySelectorAll('.message.bad')) old.remove();
   busy.set(name, text);
   draw();
   try { return await work(); } finally {
@@ -165,9 +166,11 @@ function showErrors(fields = {}, general = '') {
 function updateDiskHint() {
   const { diskGb } = health.limits;
   const source = $('vm-form').elements.source.value;
+  const cloned = !editing && source === 'template' && health.templateDiskGb;
   const min = editing ? editing.diskGb ?? diskGb.min
-    : source === 'template' && health.templateDiskGb ? Math.max(diskGb.min, Math.ceil(health.templateDiskGb)) : diskGb.min;
-  $('h-diskGb').textContent = editing ? `${min} to ${diskGb.max}. It can only grow.` : `${min} to ${diskGb.max}`;
+    : cloned ? Math.max(diskGb.min, Math.ceil(health.templateDiskGb)) : diskGb.min;
+  $('h-diskGb').textContent = `${min} to ${diskGb.max}`
+    + (editing ? '. It can only grow.' : cloned ? `. More than ${min} takes several minutes.` : '');
   if (!editing && Number($('f-diskGb').value) < min) $('f-diskGb').value = min;
 }
 

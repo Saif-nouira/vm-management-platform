@@ -12,8 +12,8 @@ The template must be ready for a quick demonstration with real VMs.
 | 5 | Edit `demo-vm` to 3 cores and 3 GB | The list shows the new values |
 | 6 | Start `demo-vm` | The status becomes powered on |
 | 7 | Select **Edit** while it runs | The fields are locked, and the page explains why |
-| 8 | Reboot it (with real VMs, wait for Ubuntu to start) | It stays powered on |
-| 9 | Shut it down | The status becomes powered off |
+| 8 | Reboot it (with real VMs, wait about 30 seconds for Ubuntu to start) | It stays powered on |
+| 9 | Shut it down (with real VMs, wait again) | The status becomes powered off |
 | 10 | Select **Delete** and type a wrong name | The delete button stays disabled |
 | 11 | Type `demo-vm` and confirm | The VM disappears from the list |
 

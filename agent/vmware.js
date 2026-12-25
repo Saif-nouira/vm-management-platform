@@ -2,7 +2,7 @@
 // Drives VMware Workstation with its own command-line tools, vmrun and vmware-vdiskmanager.
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { execFile } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const rules = require('../shared/rules');
 const files = require('./files');
 
@@ -12,28 +12,50 @@ const MARKER = 'vm-platform.json';
 
 function runTool(exe, args, timeout = 15 * 60 * 1000) {
   return new Promise((resolve, reject) => {
-    // execFile passes arguments directly, without a shell, so names cannot inject commands.
-    execFile(exe, args, { windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (!err) return resolve(stdout);
+    // spawn passes arguments directly, without a shell, so names cannot inject commands.
+    const child = spawn(exe, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill(); }, timeout);
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.setEncoding('utf8').on('data', (text) => { output += text; });
+    }
+    child.on('error', (err) => {
+      clearTimeout(timer);
       if (err.code === 'ENOENT') {
         return reject(new AppError(503, 'VMWARE_NOT_FOUND', 'VMware Workstation was not found. Install it, or set VMWARE_DIR in .env.'));
       }
-      const output = `${stdout}\n${stderr}`.trim();
-      if (err.killed) return reject(new AppError(504, 'VMWARE_TIMEOUT', 'VMware took too long to finish the operation.'));
-      if (/tools are not running/i.test(output)) {
-        return reject(new AppError(409, 'TOOLS_NOT_RUNNING',
-          'VMware Tools is not running in this VM, so it cannot shut down or reboot cleanly. Wait for Ubuntu to finish starting, install open-vm-tools in it, or use Power off.'));
-      }
-      reject(new AppError(502, 'VMWARE_ERROR', `VMware reported: ${output.split(/\r?\n/)[0].replace(/^Error:\s*/, '') || err.message}`));
+      reject(new AppError(502, 'VMWARE_ERROR', `VMware could not be started: ${err.message}`));
     });
+    let grace;
+    const finish = (code) => {
+      clearTimeout(timer);
+      clearTimeout(grace);
+      child.stdout.destroy();
+      child.stderr.destroy();
+      if (timedOut) return reject(new AppError(504, 'VMWARE_TIMEOUT', 'VMware took too long to finish the operation.'));
+      if (code === 0) return resolve(output);
+      if (/tools are not running/i.test(output)) return reject(toolsNotRunning());
+      reject(new AppError(502, 'VMWARE_ERROR', `VMware reported: ${output.trim().split(/\r?\n/)[0].replace(/^Error:\s*/, '') || `exit code ${code}`}`));
+    };
+    // "vmrun start ... gui" leaves a VMware window open that keeps vmrun's output open too, so "close"
+    // may never come. Once vmrun itself has ended, wait only briefly for the rest of its output.
+    child.on('close', finish);
+    child.on('exit', (code) => { grace = setTimeout(finish, 1000, code); });
   });
 }
+
+const toolsNotRunning = () => new AppError(409, 'TOOLS_NOT_RUNNING',
+  'VMware Tools is not running in this VM, so it cannot shut down or reboot cleanly. Wait for Ubuntu to finish starting, install open-vm-tools in it, or use Power off.');
 
 const exists = (file) => fs.access(file).then(() => true, () => false);
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 function createVmware(config, run = runTool) {
   const vmrun = (...args) => run(path.join(config.vmwareDir, 'vmrun.exe'), ['-T', 'ws', ...args]);
+  // A clean stop normally takes seconds. Give up after a few minutes, so that Power off can be used.
+  const vmrunSoft = (command, vmxFile) =>
+    run(path.join(config.vmwareDir, 'vmrun.exe'), ['-T', 'ws', command, vmxFile, 'soft'], 3 * 60 * 1000);
   const vdisk = (...args) => run(path.join(config.vmwareDir, 'vmware-vdiskmanager.exe'), args);
   const root = path.resolve(config.vmRoot);
   const busy = new Set();
@@ -102,6 +124,14 @@ function createVmware(config, run = runTool) {
       await sleep(config.lockWaitMs ?? 500);
     }
     throw new AppError(409, 'VM_LOCKED', `"${vm.name}" is open in VMware Workstation. Close its tab there, then try again.`);
+  }
+
+  // Without VMware Tools, a clean stop makes vmrun wait for minutes, so check first.
+  async function assertToolsRunning(vmxFile) {
+    // "vmrun checkToolsState" keeps answering "installed" long after the tools have started, so ask vmcli.
+    // If vmcli gives no answer (it is missing before Workstation 17), let vmrun try.
+    const status = await run(path.join(config.vmwareDir, 'vmcli.exe'), [vmxFile, 'Tools', 'Query'], 30 * 1000).catch(() => null);
+    if (status !== null && !/^runningStatus:\s*running\s*$/m.test(status)) throw toolsNotRunning();
   }
 
   async function templateInfo() {
@@ -213,12 +243,13 @@ function createVmware(config, run = runTool) {
     power: (name, action) => exclusive(name, async () => {
       const { vm, vmxFile, source } = await find(name);
       rules.assertPowerAction(action, vm);
+      if (action === 'shutdown' || action === 'reboot') await assertToolsRunning(vmxFile);
       // A VM made from the ISO needs its screen, so that Ubuntu can be installed in it.
       const window = config.startMode === 'auto' ? (source === 'iso' ? 'gui' : 'nogui') : config.startMode;
       await {
         start: () => vmrun('start', vmxFile, window),
-        shutdown: () => vmrun('stop', vmxFile, 'soft'),
-        reboot: () => vmrun('reset', vmxFile, 'soft'),
+        shutdown: () => vmrunSoft('stop', vmxFile),
+        reboot: () => vmrunSoft('reset', vmxFile),
         poweroff: () => vmrun('stop', vmxFile, 'hard'),
         suspend: () => vmrun('suspend', vmxFile, 'hard'),
       }[action]();
@@ -246,4 +277,4 @@ function createVmware(config, run = runTool) {
   };
 }
 
-module.exports = { createVmware };
+module.exports = { createVmware, runTool };

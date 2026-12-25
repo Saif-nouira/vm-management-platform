@@ -72,3 +72,4 @@ Errors look like this:
 - Two operations on the same VM cannot run at once.
 - A failed creation removes its partial files.
 - Changes are refused while VMware holds a lock on the VM.
+- Shut down and reboot first ask `vmcli` whether VMware Tools is running in the VM. Without it, `vmrun` waits for minutes instead of reporting an error.

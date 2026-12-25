@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { AppError } = require('../../shared/rules');
 const files = require('../files');
-const { createVmware } = require('../vmware');
+const { createVmware, runTool } = require('../vmware');
 const { createAgent } = require('../server');
 const { createApp } = require('../../backend/app');
 const { createAgentProvider } = require('../../backend/providers/agent');
@@ -41,10 +41,14 @@ function writeIso(file, label) {
 
 function fakeTools() {
   const running = new Set();
-  const state = { running, calls: [], fail: null };
+  const state = { running, calls: [], fail: null, guestTools: 'running', vmcli: true };
   state.run = async (exe, args) => {
     const name = path.basename(exe);
     state.calls.push([name, ...args]);
+    if (name === 'vmcli.exe') {
+      if (!state.vmcli) throw new AppError(503, 'VMWARE_NOT_FOUND', 'missing');
+      return `running: ${state.guestTools === 'running'}\r\nrunningStatus: ${state.guestTools}\r\nvmSupportStatus: not_running\r\n`;
+    }
     if (name === 'vmware-vdiskmanager.exe') {
       const file = args.at(-1);
       if (args[0] === '-c') writeSparseDisk(file, parseInt(args[2], 10));
@@ -153,6 +157,21 @@ test('power actions, states and editing', async () => {
   assert.deepEqual([vm.cpu, vm.memoryMb], [1, 3072]);
 });
 
+test('a clean stop is refused at once when VMware Tools is not running', async () => {
+  await vmware.create(spec());
+  await vmware.power('demo-vm', 'start');
+  tools.guestTools = 'not_running';
+  for (const action of ['shutdown', 'reboot']) {
+    await assert.rejects(vmware.power('demo-vm', action), { code: 'TOOLS_NOT_RUNNING' });
+  }
+  assert.equal(called('stop').length + called('reset').length, 0);
+  assert.equal((await vmware.power('demo-vm', 'poweroff')).state, 'poweredOff');
+  // Older VMware versions have no vmcli. vmrun then decides.
+  await vmware.power('demo-vm', 'start');
+  tools.vmcli = false;
+  assert.equal((await vmware.power('demo-vm', 'shutdown')).state, 'poweredOff');
+});
+
 test('delete removes the VM but keeps files it does not know', async () => {
   await vmware.create(spec());
   await assert.rejects(vmware.remove('demo-vm', 'nope'), { code: 'CONFIRMATION_REQUIRED' });
@@ -205,6 +224,23 @@ test('the template must have its snapshot and be powered off', async () => {
 
 test('real process errors are translated', async () => {
   await assert.rejects(createVmware(config).list(), { code: 'VMWARE_NOT_FOUND' });
+});
+
+test('a window that stays open does not block the command that opened it', async () => {
+  // Like "vmrun start ... gui": the command ends, but its child keeps the output open.
+  const script = `require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 6000)'],
+    { stdio: 'inherit', detached: true }).unref(); console.log('started'); process.exit(0);`;
+  const begin = Date.now();
+  assert.match(await runTool(process.execPath, ['-e', script]), /started/);
+  assert.ok(Date.now() - begin < 5000);
+});
+
+test('a failed or stuck command gives a clear error', async () => {
+  await assert.rejects(runTool(process.execPath, ['-e', 'console.log("Error: The VMware Tools are not running"); process.exit(1)']),
+    { code: 'TOOLS_NOT_RUNNING' });
+  await assert.rejects(runTool(process.execPath, ['-e', 'console.log("Error: broken"); process.exit(1)']),
+    { code: 'VMWARE_ERROR', message: 'VMware reported: broken' });
+  await assert.rejects(runTool(process.execPath, ['-e', 'setTimeout(() => {}, 9000)'], 300), { code: 'VMWARE_TIMEOUT' });
 });
 
 test('backend and agent work together over HTTP, and the token is required', async () => {
